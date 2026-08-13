@@ -6,6 +6,7 @@ import time
 import threading
 import logging
 import numpy as np
+import open3d as o3d
 
 from queue import Empty, Queue
 from mqtt_client import MQTTClient, MQTTConfig
@@ -17,7 +18,9 @@ TRIGGER_TOPIC = loadConfig.return_config_value("listen_topic")
 OUTPUT_TOPIC = loadConfig.return_config_value("publish_topic")
 CAMERA_POSITION = loadConfig.return_config_value("camera_position")
 SUBJECT_POSITION = loadConfig.return_config_value("subject_position")
-NOISE_LEVEL = (0.1, 0.1, 0.1)  # noise for x, y, z axes
+SCANNER_ACCURACY = loadConfig.return_config_value("scanner_accuracy")
+
+NOISE_LEVEL = (SCANNER_ACCURACY, SCANNER_ACCURACY, SCANNER_ACCURACY)
 STL_DIRECTORY = loadConfig.return_config_value("stl_directory") if "stl_directory" in loadConfig.get_config() else "./test/test_stl/"
 
 def _get_camera_direction(cam_position, subject_position):
@@ -28,6 +31,25 @@ def _get_camera_direction(cam_position, subject_position):
     direction = tuple((v / norm).astype(float))
     print(direction)
     return direction
+
+def _display_data(pointcloud):
+    '''a helper function that displays the pointcloud data so it can be interpreted and debugged easier
+    Args: 
+        pointcloud: the pointcloud data, a list of touples containing the x, y and z of each point
+        '''
+    
+    # Open3D visualization expects an Open3D geometry object, not a raw numpy array.
+    point_cloud_for_display = o3d.geometry.PointCloud()
+    point_cloud_for_display.points = o3d.utility.Vector3dVector(np.asarray(pointcloud, dtype=np.float64))
+    try:
+        o3d.visualization.draw_geometries([point_cloud_for_display],
+                                        zoom=0.3412,
+                                        front=[0.4257, -0.2125, -0.8795],
+                                        lookat=[2.6172, 2.0475, 1.532],
+                                        up=[-0.0694, -0.9768, 0.2024])
+    except Exception as draw_error:
+        print(f"Visualization skipped: {draw_error}")
+
 
 def worker_process_function(msg, pointcloud_list, client):
     '''worker function to process incoming messages and trigger STL processing
@@ -46,8 +68,10 @@ def worker_process_function(msg, pointcloud_list, client):
         random_pointcloud = pointcloud_list[random.randint(0, len(pointcloud_list) - 1)]
         # Add noise to pointcloud
         noisy_pointcloud = pointcloud_noise(random_pointcloud, NOISE_LEVEL)
+        _display_data(noisy_pointcloud)
         # Publish pointcloud
         print(f"Publishing noisy pointcloud to {OUTPUT_TOPIC}")
+
         client.publish(OUTPUT_TOPIC, str(noisy_pointcloud))
     except Exception as e:
         print(f"Error in worker_process_function: {e}")

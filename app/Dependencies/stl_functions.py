@@ -66,15 +66,15 @@ def stl_to_pointcloud(mesh, cam_direction):
         new_cloud = []
         try:
             cloud = mesh.vertex.positions.cpu().numpy()
-            backface_culling(mesh, cam_direction)
+            culled = backface_culling(mesh, cam_direction)
             print(f"Successfully extracted via vertex.positions")
         except Exception as e:
             print(f"Failed to extract via vertex.positions: {e}")
             raise ValueError("Could not extract vertex positions from mesh")
         
         try:
-            for i in range(0, len(cloud)):
-                new_cloud.append(cloud[i])
+            for i in range(0, len(culled)):
+                new_cloud.append(culled[i])
         except Exception as e:
             raise ValueError(f"didnt work bro: {e}")
         
