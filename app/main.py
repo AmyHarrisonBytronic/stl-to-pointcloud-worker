@@ -10,8 +10,8 @@ import logging
 
 IP = loadConfig.return_config_value("ip")
 PORT = loadConfig.return_config_value("port")
-TRIGGER_TOPIC = loadConfig.return_config_value("trigger_topic")
-OUTPUT_TOPIC = loadConfig.return_config_value("output_topic")
+TRIGGER_TOPIC = loadConfig.return_config_value("listen_topic")
+OUTPUT_TOPIC = loadConfig.return_config_value("publish_topic")
 NOISE_LEVEL = (0.1, 0.1, 0.1)  # noise for x, y, z axes
 STL_DIRECTORY = loadConfig.return_config_value("stl_directory") if "stl_directory" in loadConfig.get_config() else "./test/test_stl/"
 
@@ -45,7 +45,7 @@ def main():
     # Load point clouds from STL files at startup
     pointcloud_list = get_datalist()
     logging.info(f"imported {len(pointcloud_list)} files from directory")
-    
+
     try:
         import open3d
         stl_files = import_all_files_of_type(STL_DIRECTORY, ".stl")
