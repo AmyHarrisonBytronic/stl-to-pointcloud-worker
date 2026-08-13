@@ -1,12 +1,12 @@
 from dependencies.mqtt_functions import start_subscribe_thread
-from dependencies.stl_functions import import_all_files_of_type, stl_to_pointcloud, pointcloud_noise
+from dependencies.stl_functions import import_all_files_of_type, stl_to_pointcloud, pointcloud_noise, get_datalist
 from dependencies import loadConfig
 
 import time
 import threading
-from random import randint
 from queue import Empty, Queue
 from mqtt_client import MQTTClient, MQTTConfig
+import logging
 
 IP = loadConfig.return_config_value("ip")
 PORT = loadConfig.return_config_value("port")
@@ -43,7 +43,9 @@ def main():
     client.connect()
 
     # Load point clouds from STL files at startup
-    pointcloud_list = []
+    pointcloud_list = get_datalist()
+    logging.info(f"imported {len(pointcloud_list)} files from directory")
+    
     try:
         import open3d
         stl_files = import_all_files_of_type(STL_DIRECTORY, ".stl")

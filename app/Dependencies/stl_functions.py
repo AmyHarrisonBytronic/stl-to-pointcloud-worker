@@ -31,25 +31,24 @@ def stl_to_pointcloud(mesh):
     Returns:
         numpy array of vertex positions (point cloud)'''
     try:
-        # Get vertex positions from the mesh
-        if hasattr(mesh, 'vertex_attr'):
-            # For Open3D 0.13.0+ (tensor format)
-            positions_tensor = mesh.vertex_attr['positions']
-            # Convert tensor to numpy array
-            cloud = positions_tensor.numpy() if hasattr(positions_tensor, 'numpy') else np.asarray(positions_tensor)
-        elif hasattr(mesh, 'vertices'):
-            # For legacy Open3D versions
-            cloud = np.asarray(mesh.vertices)
-        else:
-            # Fallback
-            cloud = np.asarray(mesh.vertex.positions)
+        # Try different methods to get vertices from the mesh
+        cloud = None
+        new_cloud = []
+        try:
+            cloud = mesh.vertex.positions.cpu().numpy()
+            print(f"Successfully extracted via vertex.positions")
+        except Exception as e:
+            print(f"Failed to extract via vertex.positions: {e}")
+            raise ValueError("Could not extract vertex positions from mesh")
         
-        # Ensure it's a proper 2D numpy array (N, 3)
-        cloud = np.asarray(cloud, dtype=np.float32)
-        if cloud.ndim == 1:
-            cloud = cloud.reshape(-1, 3)
+        try:
+            for i in range(0, len(cloud)):
+                if len(cloud[i]) == 3:
+                    new_cloud.append(cloud[i])
+        except Exception as e:
+            raise ValueError(f"didnt work bro: {e}")
         
-        return cloud
+        return new_cloud
     except Exception as e:
         raise ValueError(f"Failed to extract point cloud from mesh: {e}")
 
@@ -62,34 +61,45 @@ def pointcloud_noise(pointcloud, noise_level):
         noisy_pointcloud: a numpy array with noise applied to each point'''
     
     # Convert to numpy array if needed
-    cloud = np.asarray(pointcloud, dtype=np.float32)
+    cloud = pointcloud
     
-    # Handle edge case of 0-dimensional array
-    if cloud.ndim == 0:
-        raise ValueError("Point cloud is 0-dimensional; cannot add noise")
-    
-    # Reshape if 1D
-    if cloud.ndim == 1:
-        cloud = cloud.reshape(-1, 3)
-    
-    # Ensure it's 2D with 3 columns
-    if cloud.ndim != 2 or cloud.shape[1] != 3:
-        raise ValueError(f"Point cloud must be Nx3 array, got shape {cloud.shape}")
+    # Validate noise_level
+    if len(noise_level) != 3:
+        raise ValueError("noise_level must have exactly 3 values (x, y, z)")
     
     # Create a copy to avoid modifying the original
     noisy_pointcloud = cloud.copy()
     
-    # Ensure noise_level has 3 values
-    if len(noise_level) != 3:
-        raise ValueError("noise_level must have exactly 3 values (x, y, z)")
-    
     # Apply per-axis noise
-    num_points = noisy_pointcloud.shape[0]
     for i in range(3):
-        noise = np.random.uniform(-noise_level[i], noise_level[i], size=num_points)
-        noisy_pointcloud[:, i] += noise
+        noise = np.random.uniform(-noise_level[i], noise_level[i])
+        noisy_pointcloud[i] += noise
     
     return noisy_pointcloud
+
+def get_datalist():
+    try:
+        files = import_all_files_of_type(DIRECTORY, TYPE)
+        new_files = []
+        if not files:
+            print(f"No {TYPE} files found in {DIRECTORY}")
+            return
+        
+        for file in files:
+            try:
+                print(f"Processing: {file}")
+                mesh = open3d.t.io.read_triangle_mesh(file)
+                cloud = stl_to_pointcloud(mesh)
+                noise_levels = (0.5, 0.5, 0.5)  # noise for x, y, z axes
+                noisy_cloud = pointcloud_noise(cloud, noise_levels)
+                new_files.append(noisy_cloud)
+            except Exception as e:
+                print(f"Error processing {file}: {e}")
+
+        return new_files
+    except Exception as e:
+        print(f"Error in main: {e}")
+    
 
 def main():
     '''main function to process all STL files in the test directory'''
@@ -104,7 +114,6 @@ def main():
                 print(f"Processing: {file}")
                 mesh = open3d.t.io.read_triangle_mesh(file)
                 cloud = stl_to_pointcloud(mesh)
-                print(f"Point cloud shape: {cloud.shape}")
                 noise_levels = (0.5, 0.5, 0.5)  # noise for x, y, z axes
                 noisy_cloud = pointcloud_noise(cloud, noise_levels)
                 print(noisy_cloud)
