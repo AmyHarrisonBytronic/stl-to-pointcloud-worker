@@ -1,46 +1,62 @@
-from Dependencies import loadConfig
+from dependencies.mqtt_functions import start_subscribe_thread
+from dependencies.stl_functions import import_all_files_of_type, stl_to_pointcloud, pointcloud_noise
+from dependencies import loadConfig
+
 import time
 import threading
+from random import randint
 from queue import Empty, Queue
 from mqtt_client import MQTTClient, MQTTConfig
-#
+
 IP = loadConfig.return_config_value("ip")
 PORT = loadConfig.return_config_value("port")
 TRIGGER_TOPIC = loadConfig.return_config_value("trigger_topic")
-OUTPUT_TOPIC = loadConfig.return_config_value("output_topic") #this should be adjusted to suit your worker requirements
+OUTPUT_TOPIC = loadConfig.return_config_value("output_topic")
+NOISE_LEVEL = (0.1, 0.1, 0.1)  # noise for x, y, z axes
+STL_DIRECTORY = loadConfig.return_config_value("stl_directory") if "stl_directory" in loadConfig.get_config() else "./test/test_stl/"
 
-def subscribe_listener(ip: str, port: int, trigger_topic: str, result_queue: Queue, stop_event: threading.Event):
-    config = MQTTConfig(host=IP, port=PORT)
-    client = MQTTClient(config)
-    client.connect()
-
-    def on_message(topic: str, payload: str) -> None:
-        # Handler signature used by mqtt_client.MQTTClient.subscribe
-        try:
-            decoded = payload
-        except Exception:
-            decoded = payload
-        print("Capture request received:", topic)
-        result_queue.put(decoded)
-
-    client.subscribe(trigger_topic, on_message)
-
-def start_subscribe_thread(ip: str, port: int, topic: str, queue: Queue, stop_event: threading.Event) -> threading.Thread:
-    thread = threading.Thread(
-        target=subscribe_listener,
-        args=(ip, port, topic, queue, stop_event),
-        daemon=True,
-    )
-    thread.start()
-    return thread
-
-def worker_process_function():
-    print("insert your program here")
-
+def worker_process_function(msg, pointcloud_list, client):
+    '''worker function to process incoming messages and trigger STL processing
+    Args:
+        msg: incoming MQTT message
+        pointcloud_list: list of point clouds loaded from STL files
+        client: MQTT client for publishing results'''
+    try:
+        if not pointcloud_list:
+            print("No point clouds loaded; ignoring message.")
+            return
+        
+        print(f"Processing message: {msg}")
+        # Get random pointcloud from list
+        import random
+        random_pointcloud = pointcloud_list[random.randint(0, len(pointcloud_list) - 1)]
+        # Add noise to pointcloud
+        noisy_pointcloud = pointcloud_noise(random_pointcloud, NOISE_LEVEL)
+        # Publish pointcloud
+        print(f"Publishing noisy pointcloud to {OUTPUT_TOPIC}")
+        client.publish(OUTPUT_TOPIC, str(noisy_pointcloud))
+    except Exception as e:
+        print(f"Error in worker_process_function: {e}")
 def main():
     config = MQTTConfig(host=IP, port=PORT)
     client = MQTTClient(config)
     client.connect()
+
+    # Load point clouds from STL files at startup
+    pointcloud_list = []
+    try:
+        import open3d
+        stl_files = import_all_files_of_type(STL_DIRECTORY, ".stl")
+        for stl_file in stl_files:
+            try:
+                mesh = open3d.t.io.read_triangle_mesh(stl_file)
+                cloud = stl_to_pointcloud(mesh)
+                pointcloud_list.append(cloud)
+                print(f"Loaded point cloud from {stl_file}")
+            except Exception as e:
+                print(f"Error loading {stl_file}: {e}")
+    except Exception as e:
+        print(f"Error loading STL files: {e}")
 
     event_queue = Queue()
     stop_event = threading.Event()
@@ -59,7 +75,7 @@ def main():
                 print("Received invalid trigger payload; ignoring.")
                 continue
 
-            worker_process_function()
+            worker_process_function(msg, pointcloud_list, client)
 
     except KeyboardInterrupt:
         print("Shutting down subscribe listener and exiting.")
