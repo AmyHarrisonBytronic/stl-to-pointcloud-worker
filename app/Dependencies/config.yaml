@@ -3,3 +3,5 @@ ip: localhost
 port: 1883
 listen_topic: test/dummy_pointcloud/new_cloud_please
 publish_topic: test/dummy_pointcloud/send_cloud
+camera_position: [0,0,10]
+subject_position: [0,0,0]

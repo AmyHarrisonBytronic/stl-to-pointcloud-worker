@@ -4,16 +4,30 @@ from dependencies import loadConfig
 
 import time
 import threading
+import logging
+import numpy as np
+
 from queue import Empty, Queue
 from mqtt_client import MQTTClient, MQTTConfig
-import logging
+from math import atan2
 
 IP = loadConfig.return_config_value("ip")
 PORT = loadConfig.return_config_value("port")
 TRIGGER_TOPIC = loadConfig.return_config_value("listen_topic")
 OUTPUT_TOPIC = loadConfig.return_config_value("publish_topic")
+CAMERA_POSITION = loadConfig.return_config_value("camera_position")
+SUBJECT_POSITION = loadConfig.return_config_value("subject_position")
 NOISE_LEVEL = (0.1, 0.1, 0.1)  # noise for x, y, z axes
 STL_DIRECTORY = loadConfig.return_config_value("stl_directory") if "stl_directory" in loadConfig.get_config() else "./test/test_stl/"
+
+def _get_camera_direction(cam_position, subject_position):
+    v = np.asarray(cam_position, dtype=np.float32) - np.asarray(subject_position, dtype=np.float32)
+    norm = np.linalg.norm(v)
+    if norm == 0:
+        return (0.0, 0.0, 1.0)
+    direction = tuple((v / norm).astype(float))
+    print(direction)
+    return direction
 
 def worker_process_function(msg, pointcloud_list, client):
     '''worker function to process incoming messages and trigger STL processing
@@ -43,7 +57,7 @@ def main():
     client.connect()
 
     # Load point clouds from STL files at startup
-    pointcloud_list = get_datalist()
+    pointcloud_list = []
     logging.info(f"imported {len(pointcloud_list)} files from directory")
 
     try:
@@ -52,7 +66,7 @@ def main():
         for stl_file in stl_files:
             try:
                 mesh = open3d.t.io.read_triangle_mesh(stl_file)
-                cloud = stl_to_pointcloud(mesh)
+                cloud = stl_to_pointcloud(mesh, _get_camera_direction(CAMERA_POSITION, [0,0,0]))
                 pointcloud_list.append(cloud)
                 print(f"Loaded point cloud from {stl_file}")
             except Exception as e:

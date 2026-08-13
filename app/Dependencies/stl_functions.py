@@ -24,7 +24,37 @@ def import_all_files_of_type(directory: str, file_type: str):
 
     return matching_files
 
-def stl_to_pointcloud(mesh):
+def backface_culling(mesh, direction: tuple[float, float, float]):
+    '''removes all points associated with triangles that are facing away from the direction of the camera to give more realistic outputs
+    obscured triangles will be culled
+    Args:
+        mesh: the triangle mesh object
+        direction: the direction the camera is looking (as a tuple [x, y, z])
+    Returns:
+        culled_mesh: the mesh with backface-culled vertices'''
+    
+    # Compute vertex normals if not already computed
+    mesh.compute_vertex_normals()
+    
+    # Get normals as numpy array
+    normals = mesh.vertex.normals.cpu().numpy()
+    direction_array = np.array(direction, dtype=np.float32)
+    
+    # Normalize direction vector
+    direction_normalized = direction_array / np.linalg.norm(direction_array)
+    
+    # Calculate dot product between each normal and direction
+    # Keep vertices where dot product > 0 (facing toward camera)
+    dot_products = np.dot(normals, direction_normalized)
+    mask = dot_products > 0
+    
+    # Filter vertices based on mask
+    positions = mesh.vertex.positions.cpu().numpy()
+    culled_positions = positions[mask]
+    
+    return culled_positions
+
+def stl_to_pointcloud(mesh, cam_direction):
     '''convert an STL triangle mesh into a point cloud using vertex positions
     Args:
         mesh: an Open3D triangle mesh object
@@ -36,6 +66,7 @@ def stl_to_pointcloud(mesh):
         new_cloud = []
         try:
             cloud = mesh.vertex.positions.cpu().numpy()
+            backface_culling(mesh, cam_direction)
             print(f"Successfully extracted via vertex.positions")
         except Exception as e:
             print(f"Failed to extract via vertex.positions: {e}")
@@ -43,8 +74,7 @@ def stl_to_pointcloud(mesh):
         
         try:
             for i in range(0, len(cloud)):
-                if len(cloud[i]) == 3:
-                    new_cloud.append(cloud[i])
+                new_cloud.append(cloud[i])
         except Exception as e:
             raise ValueError(f"didnt work bro: {e}")
         
@@ -60,8 +90,8 @@ def pointcloud_noise(pointcloud, noise_level):
     Returns:
         noisy_pointcloud: a numpy array with noise applied to each point'''
     
-    # Convert to numpy array if needed
-    cloud = pointcloud
+    # Convert to numpy array
+    cloud = np.asarray(pointcloud, dtype=np.float32)
     
     # Validate noise_level
     if len(noise_level) != 3:
@@ -70,14 +100,14 @@ def pointcloud_noise(pointcloud, noise_level):
     # Create a copy to avoid modifying the original
     noisy_pointcloud = cloud.copy()
     
-    # Apply per-axis noise
+    # Apply per-axis noise to all points
     for i in range(3):
-        noise = np.random.uniform(-noise_level[i], noise_level[i])
-        noisy_pointcloud[i] += noise
-    
+        noise = np.random.uniform(-noise_level[i], noise_level[i], size=len(noisy_pointcloud))
+        noisy_pointcloud[:, i] += noise
+    print(noisy_pointcloud)
     return noisy_pointcloud
 
-def get_datalist():
+def get_datalist(cam_direction):
     try:
         files = import_all_files_of_type(DIRECTORY, TYPE)
         new_files = []
@@ -89,7 +119,7 @@ def get_datalist():
             try:
                 print(f"Processing: {file}")
                 mesh = open3d.t.io.read_triangle_mesh(file)
-                cloud = stl_to_pointcloud(mesh)
+                cloud = stl_to_pointcloud(mesh, cam_direction)
                 noise_levels = (0.5, 0.5, 0.5)  # noise for x, y, z axes
                 noisy_cloud = pointcloud_noise(cloud, noise_levels)
                 new_files.append(noisy_cloud)
@@ -99,28 +129,6 @@ def get_datalist():
         return new_files
     except Exception as e:
         print(f"Error in main: {e}")
-    
-
-def main():
-    '''main function to process all STL files in the test directory'''
-    try:
-        files = import_all_files_of_type(DIRECTORY, TYPE)
-        if not files:
-            print(f"No {TYPE} files found in {DIRECTORY}")
-            return
-        
-        for file in files:
-            try:
-                print(f"Processing: {file}")
-                mesh = open3d.t.io.read_triangle_mesh(file)
-                cloud = stl_to_pointcloud(mesh)
-                noise_levels = (0.5, 0.5, 0.5)  # noise for x, y, z axes
-                noisy_cloud = pointcloud_noise(cloud, noise_levels)
-                print(noisy_cloud)
-            except Exception as e:
-                print(f"Error processing {file}: {e}")
-    except Exception as e:
-        print(f"Error in main: {e}")
 
 if __name__ == "__main__":
-    main()
+    get_datalist()
