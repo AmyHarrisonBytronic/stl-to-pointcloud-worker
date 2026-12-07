@@ -5,12 +5,12 @@ from dependencies import loadConfig
 import time
 import threading
 import logging
+import json
 import numpy as np
 import open3d as o3d
 
 from queue import Empty, Queue
 from mqtt_client import MQTTClient, MQTTConfig
-from math import atan2
 
 IP = loadConfig.return_config_value("ip")
 PORT = loadConfig.return_config_value("port")
@@ -50,7 +50,6 @@ def _display_data(pointcloud):
     except Exception as draw_error:
         print(f"Visualization skipped: {draw_error}")
 
-
 def worker_process_function(msg, pointcloud_list, client):
     '''worker function to process incoming messages and trigger STL processing
     Args:
@@ -68,13 +67,17 @@ def worker_process_function(msg, pointcloud_list, client):
         random_pointcloud = pointcloud_list[random.randint(0, len(pointcloud_list) - 1)]
         # Add noise to pointcloud
         noisy_pointcloud = pointcloud_noise(random_pointcloud, NOISE_LEVEL)
-        _display_data(noisy_pointcloud)
-        # Publish pointcloud
-        print(f"Publishing noisy pointcloud to {OUTPUT_TOPIC}")
 
-        client.publish(OUTPUT_TOPIC, str(noisy_pointcloud))
+        if msg == "debug":
+            _display_data(noisy_pointcloud)
+            
+        # Publish the full point cloud payload as JSON to avoid NumPy truncating large arrays.
+        payload = json.dumps(np.asarray(noisy_pointcloud, dtype=float).tolist())
+        print(f"Publishing noisy pointcloud to {OUTPUT_TOPIC}")
+        client.publish(OUTPUT_TOPIC, payload)
     except Exception as e:
         print(f"Error in worker_process_function: {e}")
+
 def main():
     config = MQTTConfig(host=IP, port=PORT)
     client = MQTTClient(config)

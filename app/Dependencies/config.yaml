@@ -3,6 +3,8 @@ ip: localhost
 port: 1883
 listen_topic: test/dummy_pointcloud/new_cloud_please
 publish_topic: test/dummy_pointcloud/send_cloud
+
+# camera options ---------------------------------------
 camera_position: [0,10,0]
 subject_position: [0,0,0]
 scanner_accuracy: 1 #value given in mm
